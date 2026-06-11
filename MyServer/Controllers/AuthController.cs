@@ -2,8 +2,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using System;
 using System.Data;
+using BCrypt.Net; 
 
-namespace YourProjectName.Controllers
+namespace MyServer.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
@@ -40,7 +41,7 @@ namespace YourProjectName.Controllers
             {
                 var userFromDb = GetUserFromDatabase(request.Username);
 
-                if (userFromDb == null || request.Password != userFromDb.PasswordHash)
+                if (userFromDb == null || !BCrypt.Net.BCrypt.Verify(request.Password, userFromDb.PasswordHash))
                 {
                     return Unauthorized(new { message = "שם משתמש או סיסמה שגויים" });
                 }
@@ -66,9 +67,11 @@ namespace YourProjectName.Controllers
                 return BadRequest(new { message = "נא למלא את כל שדות החובה" });
             }
 
-            // 🌟 עודכן לכתובת אחידה ויציבה
+            string securePasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
+
             string connectionString = @"Server=.\SQLEXPRESS;Database=restoration_db;Trusted_Connection=True;TrustServerCertificate=True;";            
-            string query = "INSERT INTO Users (user_name, email, password_hash) VALUES (@Username, @Email, @PasswordHash)";
+            
+            string query = "INSERT INTO Users (user_name, email, password_hash) OUTPUT INSERTED.user_id VALUES (@Username, @Email, @PasswordHash)";
 
             using (SqlConnection connection = new SqlConnection(connectionString))
             {
@@ -76,13 +79,19 @@ namespace YourProjectName.Controllers
                 {
                     command.Parameters.AddWithValue("@Username", request.Name);
                     command.Parameters.AddWithValue("@Email", request.Email);
-                    command.Parameters.AddWithValue("@PasswordHash", request.Password);
+                    command.Parameters.AddWithValue("@PasswordHash", securePasswordHash);
 
                     try
                     {
                         connection.Open();
-                        command.ExecuteNonQuery();
-                        return Ok(new { message = "החשבון נוצר בהצלחה!", userName = request.Name });
+                        
+                        int newUserId = (int)command.ExecuteScalar();
+
+                        return Ok(new { 
+                            message = "החשבון נוצר בהצלחה!", 
+                            userId = newUserId, 
+                            userName = request.Name 
+                        });
                     }
                     catch (Exception ex)
                     {
@@ -100,7 +109,6 @@ namespace YourProjectName.Controllers
                 return BadRequest(new { message = "נתוני רכישה לא תקינים" });
             }
 
-            // 🌟 עודכן לכתובת אחידה ויציבה
             string connectionString = @"Server=.\SQLEXPRESS;Database=restoration_db;Trusted_Connection=True;TrustServerCertificate=True;";
             string query = "UPDATE Users SET subscription_id = @PlanId WHERE user_id = @UserId";
 
@@ -135,7 +143,6 @@ namespace YourProjectName.Controllers
 
         private UserModel GetUserFromDatabase(string username)
         {
-            // 🌟 תוקן: הוסרה הנקודה המיותרת והכתובת הושוותה ליתר הפונקציות
             string connectionString = @"Server=.\SQLEXPRESS;Database=restoration_db;Trusted_Connection=True;TrustServerCertificate=True;";
             
             string query = @"SELECT u.user_id, u.user_name, u.password_hash, s.subscription_name 

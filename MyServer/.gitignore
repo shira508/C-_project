@@ -1,3 +1,4 @@
 bin/
 obj/
 .vs/
+MyServer/firebase-key.json
